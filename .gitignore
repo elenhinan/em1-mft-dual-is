@@ -1,0 +1,20 @@
+# Firmware images, compiled binaries, and raw camera files
+*.BIN
+*.BIN.*
+*.bin
+*.elf
+*.o
+*.so
+*.a
+*.ORF
+*.orf
+*.RW2
+*.rw2
+
+# Local build outputs & working captures
+build/
+captures/
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
