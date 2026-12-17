@@ -47,16 +47,32 @@ To avoid cherry-picking or overselling the patch, both images below are the **me
 | :---: | :---: |
 | ![150mm 1/10s Body IBIS only](assets/dual_is_1_150mm_ibis_only.jpg) | ![150mm 1/10s Dual I.S. 1 enabled](assets/dual_is_1_150mm_dual_is.jpg) |
 
-#### 150mm Handheld Burst Summary (`1/10s`, 14 Continuous Shots Each)
+#### 150mm Handheld Burst Summary (`1/10s`, Continuous Bursts Across Two Sessions)
 
-Each frame's central region was scored on a `0–100` composite sharpness scale (Laplacian variance, Tenengrad gradient energy, and top-2% edge magnitude, normalized to the sharpest frame in the session):
+Each frame's central region was scored on a `0–100` composite sharpness scale (Laplacian variance, Tenengrad gradient energy, and top-2% edge magnitude, normalized to the sharpest frame in each session). Both sessions below compare back-to-back continuous bursts on the **LUMIX G VARIO 45–150mm @ `150mm, 1/10s`**:
 
-| Mode (`FocusInfo 0x1600`) | Shots | Median Score | Mean Score | Peak Score | Sharp Keepers (`≥70`) | Notes |
-|---|---:|---:|---:|---:|---:|---|
-| **Body IBIS only** (`0x01`) | 14 | **73.1** | **74.9** | 99.9 | 7 / 14 (`50%`) | All 6 body IBIS axes active |
-| **Dual I.S. 1** (`0x19`) | 14 | **75.1** | **69.3** *(75.7 excl. first/last press)* | 96.0 | **8 / 14 (`57%`)** | Body Pitch/Yaw = `0`, Lens OIS Pitch/Yaw = `100%`, Body Roll/XY = `100%` |
+| Session & Mode (`FocusInfo 0x1600`) | Shots | Exposure | Median Score | Mean Score | Peak Score | Keepers (`≥60`) | Keepers (`≥70`) | Notes |
+|---|---:|---|---:|---:|---:|---:|---:|---|
+| **Session A (crops above) — Body IBIS only** (`0x01`) | 14 | `1/10s, f/6.3, ISO 400` | **73.1** | **74.9** | 99.9 | 13 / 14 (`93%`) | 7 / 14 (`50%`) | All 6 body IBIS axes active |
+| **Session A (crops above) — Dual I.S. 1** (`0x19`) | 14 | `1/10s, f/5.6, ISO 320` | **75.1** *(+3%)* | **69.3** *(75.7 excl. 1st/last)* | 96.0 | 10 / 14 (`71%`) | **8 / 14 (`57%`)** | Body P/Y = `0`, Lens P/Y = `100%`, Body Roll/XY = `100%` |
+| **Session B (larger Pitch swings) — Body IBIS only** (`0x01`) | 12 | `1/10s, f/14, ISO 200` | **47.3** | **52.8** | 96.5 | 3 / 12 (`25%`) | 2 / 12 (`17%`) | All 6 body IBIS axes active |
+| **Session B (larger Pitch swings) — Dual I.S. 1** (`0x19`) | 16 | `1/10s, f/14, ISO 200` | **70.1** *(+48%)* | **73.7** *(+40%)* | 99.6 | **15 / 16 (`94%`)** | **8 / 16 (`50%`)** | Body P/Y = `0`, Lens P/Y = `100%`, Body Roll/XY = `100%` |
 
-In steady handheld bursts at `150mm` (`300mm` equiv.), Dual I.S. 1 and the E-M1's 5-axis IBIS perform very closely (median `75.1` vs. `73.1`, keepers `57%` vs. `50%`) — confirming that Dual I.S. 1 cleanly hands Pitch/Yaw to the lens while keeping Body Roll/X/Y active, without double-correction or over-compensation.
+#### EXIF Gyro & IBIS Actuator Telemetry (`FocusInfo 0x1600`)
+
+Extracting the E-M1's `FocusInfo 0x1600` MakerNote telemetry across both sessions shows *why* the two sessions behaved differently:
+
+| Session & Mode | 2-Axis Gyro Velocity (med / max) | 3-Axis Gyro Mag (med / max) | Body Yaw Span (med / max) | Body Pitch Span (med / max) | Body Roll Span (med / max) | Sensor Stage Dev from Center (med / max) |
+|---|---:|---:|---:|---:|---:|---:|
+| **Session A — Body IBIS only** | `176` / `351` | `71` / `134` | `531` / `887` | `260` / `397` | `582` / `1068` | `382` / `883` |
+| **Session A — Dual I.S. 1** | `195` / `337` | `61` / `105` | `0` / `0` | `0` / `0` | `558` / `952` | `22` / `47` |
+| **Session B — Body IBIS only** | `142` / `272` | `36` / `126` | `413` / `634` | **`364` / `939`** | `245` / `338` | `238` / `879` |
+| **Session B — Dual I.S. 1** | **`186` / `387`** | **`41` / `201`** | `0` / `0` | `0` / `0` | `198` / `293` | `14` / `48` |
+
+**What this means in practice:**
+- **When Pitch/Yaw shake stays small (Session A):** The E-M1's 5-axis IBIS keeps up well on its own, and Dual I.S. 1 matches it closely (median `75.1` vs. `73.1`, keepers `≥70`: `57%` vs. `50%`) — proving that offloading Pitch/Yaw to the lens while keeping Body Roll/X/Y active works cleanly without over-compensation. Within Session A's Body IBIS frames, sharpness still tracks swing size directly: the sharpest frames (`85–100`) all had `YawSpan < 300`, while the softest frames (`56–64`) occurred as `YawSpan` climbed to `500–887` (near the `~880`-count sensor-stage travel ceiling).
+- **When Pitch/Yaw swings get larger (Session B):** Body Pitch excursion jumped **40% higher in median (`364` vs. `260`) and 2.4× higher in peak (`939` vs. `397`)**. At `150mm`, the E-M1's `600 µm` sensor-shift stroke only covers `±0.23°`, whereas optical lens OIS (`±0.30°` ≈ `785 µm` equiv.) provides **~31% more angular travel** while freeing the sensor stage from `~880`-count swings down to `~20`-count centering dedicated to Roll + X/Y. As a result, Dual I.S. 1 delivered **+48% higher median sharpness (`70.1` vs. `47.3`) and `94%` vs. `25%` keepers (`≥60`)** even while experiencing **higher live gyro shake** (`186` vs. `142` median, `387` vs. `272` peak).
+- **Expectation at longer focal lengths:** Because sensor-shift angular coverage shrinks inversely with focal length ($\theta_{\text{body}} = \text{stroke} / f$), the real-world advantage of Dual I.S. grows further above `150mm` (`200–300mm+`) and during larger hand movements (e.g., walking, wind, or one-handed shooting).
 
 ### Dual I.S. 2 — Close-Range Verification & Why the 30mm Macro Uses Body IBIS Only (`30mm` / `60mm` FF equiv., `1/10s`)
 
