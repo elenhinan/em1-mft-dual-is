@@ -18,6 +18,7 @@
     .section .text.shim_trampolines, "ax"
     .global _oly_stage2_mount_complete_hook
     .global _oly_stage3_is_select_hook
+    .global _oly_stage3_is_select_sw_hook
     .global _oly_stage3_ibis_gain_3a
     .global _oly_stage3_ibis_gain_3a2
     .global _oly_stage3_ibis_gain_3b
@@ -267,6 +268,34 @@ _oly_stage3_is_select_hook:
     mov     1, d3                      /* is#lens#act = 1 (Lens OIS motor ON) */
 .L_s3_is_off:
     mov     2, d2                      /* is#lens#typ = 2 (menu-controlled OIS) */
+    jmp     OLY_RET_IS_SELECT_STORE    /* 0x6DC5ECBE */
+
+/* Hook 2b @ 0x6DC5ECB7 (oly_is_select_mode switched-lens branch, displaced 5B:
+ * mov 1, d1; movbu d1, (4, sp)). EXPERIMENTAL / UNTESTED ON HARDWARE.
+ * Reached only for Panasonic OIS lenses with a physical barrel OIS switch when the
+ * barrel switch is ON (lens_info[+0x2114] bits 0, 1, and 2 all set).
+ * When the Dual I.S. shim is active, enables BOTH Body IBIS (is#type = 0) AND Lens OIS
+ * (is#lens#en = 1, is#lens#act = 1, is#lens#typ = 1) instead of stock Lens-OIS-only.
+ * When the barrel switch is flipped OFF, stock ROM @ 0x6DC5ECB5 skips this site and
+ * runs standalone 5-axis Body IBIS (is#type = 0, is#lens#act = 0). */
+_oly_stage3_is_select_sw_hook:
+    SHIM_SAVE_ALL_REGS
+    call    _shim_is_stage3_active, [], 0
+    cmp     0, d0
+    bne     .L_s3_sw_sync_is
+    SHIM_RESTORE_ALL_REGS
+    mov     1, d1                      /* stock fallback: is#type = 1 (Lens OIS only) */
+    movbu   d1, (4, sp)                /* is#lens#en = 1 */
+    mov     d1, d3                     /* is#lens#act = 1 */
+    mov     d3, d2                     /* is#lens#typ = 1 (switched lens) */
+    jmp     OLY_RET_IS_SELECT_STORE    /* 0x6DC5ECBE */
+.L_s3_sw_sync_is:
+    SHIM_RESTORE_ALL_REGS
+    clr     d1                         /* is#type = 0 (Body IBIS enabled) */
+    mov     1, d2
+    movbu   d2, (4, sp)                /* is#lens#en = 1 */
+    mov     1, d3                      /* is#lens#act = 1 (Lens OIS motor ON) */
+    /* d2 == 1 -> is#lens#typ = 1 (physical barrel OIS switch) */
     jmp     OLY_RET_IS_SELECT_STORE    /* 0x6DC5ECBE */
 
 /* Hooks 3a, 3a2, 3b, 3c, 3d — IBIS MCU Pitch/Yaw Gain Scaling Hooks.

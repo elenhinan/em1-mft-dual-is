@@ -425,6 +425,19 @@ int cpp_run_self_test() {
         if (s_dis1.lens_share_200 != 200u || s_dis1.body_share_128 != 0u) return 80;
     }
 
+    // 10. Switchless vs. physical barrel-switch OIS gating (barrel-switch branch is UNTESTED ON HARDWARE)
+    {
+        // Olympus / non-Panasonic lens (bit 0 == 0): always disabled
+        if (mft::DualIsShim::is_dual_is_enabled_for_lens(0x00u, true)) return 81;
+        // Switchless Panasonic lens (bit 0 == 1, bit 1 == 0): follows Lens I.S. Priority menu
+        if (mft::DualIsShim::is_dual_is_enabled_for_lens(0x01u, false)) return 82;
+        if (!mft::DualIsShim::is_dual_is_enabled_for_lens(0x01u, true)) return 83;
+        // Switched Panasonic lens (bit 0 == 1, bit 1 == 1): follows physical barrel switch (bit 2), ignoring menu
+        if (mft::DualIsShim::is_dual_is_enabled_for_lens(0x03u, true))  return 84; // switch OFF -> Body IBIS only
+        if (!mft::DualIsShim::is_dual_is_enabled_for_lens(0x07u, false)) return 85; // switch ON -> Dual I.S.
+        if (!mft::DualIsShim::is_dual_is_enabled_for_lens(0x07u, true))  return 86;
+    }
+
     return 0;
 }
 
@@ -433,7 +446,7 @@ int cpp_run_self_test() {
 int main() {
     const int rc = cpp_run_self_test();
     if (rc == 0) {
-        std::printf("[PASS] Async C++20 shim host self-test (80/80 assertions)\n");
+        std::printf("[PASS] Async C++20 shim host self-test (86/86 assertions)\n");
     } else {
         std::printf("[FAIL] Async self-test failed at assertion #%d\n", rc);
     }

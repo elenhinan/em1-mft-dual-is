@@ -16,7 +16,7 @@ Normally, when a Panasonic OIS lens is mounted on an Olympus Micro Four Thirds (
 | **Dual I.S. 2 Lens** | Panasonic LUMIX G MACRO 30mm f/2.8 ASPH. MEGA O.I.S. (`H-HS030`, switchless) |
 | **Control Lens** | Olympus M.ZUIKO DIGITAL ED 12–40mm f/2.8 PRO (verifies stock IBIS behavior is untouched) |
 
-> **Scope note:** Mode selection currently hooks the **switchless Panasonic OIS lens** branch controlled by the camera's `Lens I.S. Priority` menu setting (`Off` = stock 5-axis Body IBIS only; `On` = coordinated Dual I.S., switchable live in the menu without power-cycling). Panasonic lenses with a physical OIS switch on the barrel have not been tested.
+> **Scope note:** On `main`, mode selection hooks the **switchless Panasonic OIS lens** branch controlled by `Lens I.S. Priority` (`Off` = Body IBIS only; `On` = coordinated Dual I.S.). This **`switched-ois-lens` branch** additionally hooks the **physical barrel OIS switch** branch (Hook 2b @ `0x16DC97`, activating Dual I.S. when the barrel switch is `ON` and reverting to Body IBIS only when `OFF`). **Physical barrel-switch support is completely UNTESTED on real hardware.**
 
 ---
 
@@ -102,7 +102,7 @@ No vendor firmware binaries are distributed in this repository. You must supply 
    ```bash
    ./scripts/build_mn103_toolchain.sh
    ```
-2. **Run the host C++20 unit test suite** (80 async SSC, state-machine, and multi-lens dynamic weighting assertions):
+2. **Run the host C++20 unit test suite** (86 async SSC, state-machine, dynamic weighting, and switch-gating assertions):
    ```bash
    g++ -std=c++20 -O2 -Wall -Wextra -Werror -Iinclude src/dual_is_shim.cpp tests/test_shim_host.cpp -o build/test_shim_host
    ./build/test_shim_host
@@ -115,7 +115,7 @@ No vendor firmware binaries are distributed in this repository. You must supply 
    ```bash
    python3 ./scripts/patch_em1_dual_is.py /path/to/E1099999.BIN /path/to/output/E1099999.BIN
    ```
-   The patcher automatically verifies the input header, code-cave integrity (`0xFF`), all 12 hook-site original byte sequences, zero stray byte edits, and valid 32-bit checksums across all 4 firmware sections before completing.
+   The patcher automatically verifies the input header, code-cave integrity (`0xFF`), all 13 hook-site original byte sequences, zero stray byte edits, and valid 32-bit checksums across all 4 firmware sections before completing.
 5. **In-camera usage:** Flash via standard SD-card firmware update (`DCOLYMP/E1099999.BIN`), then use **Custom Menu C → `Lens I.S. Priority`**:
    - **`On`**: Dual I.S. 1 or 2 active on compatible switchless Panasonic OIS lenses.
    - **`Off`**: Stock 5-axis Body IBIS only (toggles live without power-cycling).

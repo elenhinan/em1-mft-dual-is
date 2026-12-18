@@ -127,6 +127,19 @@ void DualIsShim::release_mount_scratch() {
     st_->mount_scratch_cap = 0;
 }
 
+bool DualIsShim::is_dual_is_enabled_for_lens(uint8_t pana_flag, bool menu_priority_on) {
+    if ((pana_flag & 0x01u) == 0u) {
+        return false; // Not a Panasonic OIS lens
+    }
+    if ((pana_flag & 0x02u) != 0u) {
+        // Physical barrel OIS switch present: active when barrel switch is ON (bit 2 == 1).
+        // EXPERIMENTAL / UNTESTED ON HARDWARE.
+        return (pana_flag & 0x04u) != 0u;
+    }
+    // Switchless Panasonic OIS lens: controlled by Custom Menu `Lens I.S. Priority`.
+    return menu_priority_on;
+}
+
 bool DualIsShim::is_enabled_by_menu() const {
     if (!hooks_.is_lens_is_priority_on) {
         return true;
@@ -742,13 +755,17 @@ void DualIsShim::advance_mount_from(MountStage completed) {
             //   - Dual I.S. 1 (caps & 0x000C == 0): 100% Lens P/Y + 0% Body P/Y + 100% Body Roll/X/Y.
             //   - Dual I.S. 2 (caps & 0x000C != 0): dynamic image-plane stroke ratio with 31%/80% snap.
             const bool is_dual_is_2 = (st_->pana_caps & pana_cap::DUAL_IS_CTRL_MASK) != 0u;
-            const bool menu_on = is_enabled_by_menu();
+            uint8_t* const lens_info_ptr =
+                *reinterpret_cast<uint8_t* volatile*>(oly_addr::LENS_INFO_PTR_ADDR);
+            const uint8_t pana_flag =
+                lens_info_ptr ? lens_info_ptr[oly_addr::LENS_INFO_PANA_FLAG_OFF] : 0u;
+            const bool dual_on = is_dual_is_enabled_for_lens(pana_flag, is_enabled_by_menu());
             *reinterpret_cast<volatile uint8_t*>(oly_addr::SHIM_RAM_BASE_64B + 348u) =
                 is_dual_is_2 ? 1u : 0u;
             *reinterpret_cast<volatile uint8_t*>(oly_addr::SHIM_RAM_BASE_64B + 344u) =
-                menu_on ? 1u : 0u;
+                dual_on ? 1u : 0u;
             shim_refresh_dynamic_split();
-            if (menu_on) {
+            if (dual_on) {
                 *reinterpret_cast<volatile uint8_t*>(oly_addr::SHIM_RAM_BASE_64B + 346u) = 0xFEu;
             }
             // Reset E-M1's oly_bc_lens_params_sent flag (0x606B1CF0) so Hook 4b refreshes IBIS MCU params.
@@ -758,7 +775,7 @@ void DualIsShim::advance_mount_from(MountStage completed) {
             const uint8_t live_lens_share =
                 *reinterpret_cast<volatile uint8_t*>(oly_addr::SHIM_RAM_BASE_64B + 347u);
             const uint8_t init_ctrl_share = (live_lens_share > 0u) ? live_lens_share : 200u;
-            const uint8_t init_ctrl_flags = (menu_on && live_lens_share > 0u) ? 0x80u : 0x00u;
+            const uint8_t init_ctrl_flags = (dual_on && live_lens_share > 0u) ? 0x80u : 0x00u;
             if (!submit_runtime_81ee(PanaDualIsCtrlWord{init_ctrl_share, init_ctrl_flags})) {
                 release_bus_lock_if_held();
             }
@@ -1128,12 +1145,15 @@ int shim_is_stage3_active() {
 #ifdef STAGE3_LIVE_BLC_IS
     auto* fast_active = reinterpret_cast<volatile uint8_t*>(mft::oly_addr::SHIM_RAM_BASE_64B + 344u);
     uint8_t* lens_info = *reinterpret_cast<uint8_t* volatile*>(mft::oly_addr::LENS_INFO_PTR_ADDR);
-    if (!lens_info || (lens_info[mft::oly_addr::LENS_INFO_PANA_FLAG_OFF] & 0x01u) == 0u) {
+    if (!lens_info) {
         *fast_active = 0u;
         return 0;
     }
-    const bool on = oly_target_is_lens_is_priority_on(nullptr);
-    if (!on) {
+    const uint8_t pana_flag = lens_info[mft::oly_addr::LENS_INFO_PANA_FLAG_OFF];
+    // For switchless lenses, check Lens I.S. Priority menu; for barrel-switch lenses
+    // (EXPERIMENTAL / UNTESTED ON HARDWARE), check physical barrel switch bit (bit 2).
+    const bool menu_on = ((pana_flag & 0x02u) == 0u) ? oly_target_is_lens_is_priority_on(nullptr) : false;
+    if (!mft::DualIsShim::is_dual_is_enabled_for_lens(pana_flag, menu_on)) {
         *fast_active = 0u;
         return 0;
     }

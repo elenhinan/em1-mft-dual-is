@@ -285,6 +285,12 @@ public:
         if (st_) st_->flags |= FLAG_BUS_LOCK_HELD;
     }
 
+    /// Evaluates whether Dual I.S. should be active for a mounted Panasonic MFT lens:
+    ///   - Switchless lens (bit 1 == 0): gated by Custom Menu `Lens I.S. Priority` (ON/OFF).
+    ///   - Physical barrel-switch lens (bit 1 == 1): gated by barrel OIS switch (bit 2 == 1).
+    ///     [EXPERIMENTAL / UNTESTED ON HARDWARE]
+    static bool is_dual_is_enabled_for_lens(uint8_t pana_flag, bool menu_priority_on);
+
     static void ssc_callback_trampoline(OlyMftPkt* pkt, uint16_t status);
 
 private:

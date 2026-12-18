@@ -20,9 +20,9 @@ The E-M1 Mark I firmware update container (`E1099999.BIN`, `69,206,016` bytes) c
 
 ---
 
-## 2. Hooked & Patched Functions (12 Hooks Total)
+## 2. Hooked & Patched Functions (13 Hooks Total)
 
-All 12 hooks are 5- or 6-byte inline `jmp` patches (`0xDC <rel32>` + optional `0xCB` nop) applied by [scripts/patch_em1_dual_is.py](../scripts/patch_em1_dual_is.py) and implemented in [src/mn103_hooks.S](../src/mn103_hooks.S).
+All 13 hooks are 5- or 6-byte inline `jmp` patches (`0xDC <rel32>` + optional `0xCB` nop) applied by [scripts/patch_em1_dual_is.py](../scripts/patch_em1_dual_is.py) and implemented in [src/mn103_hooks.S](../src/mn103_hooks.S).
 
 ### A. Mount Handshake & IS Mode Selection
 
@@ -31,6 +31,7 @@ All 12 hooks are 5- or 6-byte inline `jmp` patches (`0xDC <rel32>` + optional `0
 | **1a** | `0x134281` | `0x6DC252A1` | `oly_mft_mount_c1fa_done()` | Intercepts standard MFT lens mount completion (`0xC1FA`). Passes Olympus lenses straight through (`pana_flag & 1 == 0`); for Panasonic lenses, keeps the MFT queue lock (`0x606B0898`) held while running the async `0x81ed → ... → 0x81ee` handshake, then drains the queue (`0x6DC2909D`). |
 | **1b** | `0x134340` | `0x6DC25360` | `oly_mft_mount_c1fb_done()` | Same hook for the extended mount callback (`0xC1FB`). |
 | **2** | `0x16DC7F` | `0x6DC5EC9F` | `oly_is_select_mode()` | Reached only for switchless Panasonic OIS lenses when Custom Menu `Lens I.S. Priority` (`0xDEB1`) is `On`. Overrides stock Lens-OIS-only (`is#type = 1`) to enable **both** Body IBIS (`is#type = 0`) and Lens OIS (`is#lens#en = 1`, `is#lens#act = 1`, `is#lens#typ = 2`). |
+| **2b** | `0x16DC97` | `0x6DC5ECB7` | `oly_is_select_mode()` | **[EXPERIMENTAL / UNTESTED ON HARDWARE]** Reached only for Panasonic OIS lenses with a physical barrel OIS switch when the switch is `ON` (`lens_info[+0x2114]` bits 0–2 set). Enables **both** Body IBIS (`is#type = 0`) and Lens OIS (`is#lens#en = 1`, `is#lens#act = 1`, `is#lens#typ = 1`). Flipping the barrel switch `OFF` bypasses this hook and runs stock 5-axis Body IBIS only. |
 
 ### B. IBIS MCU Pitch/Yaw Gain Scaling (All 5 Start Sites)
 

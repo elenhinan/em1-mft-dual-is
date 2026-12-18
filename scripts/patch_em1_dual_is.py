@@ -2,7 +2,7 @@
 """
 patch_em1_dual_is.py — Dual I.S. 1 & 2 Firmware Patcher for Olympus OM-D E-M1 (Mark I, v4.6).
 
-Applies the compiled MN10300 code-cave payload (build/mn103/dual_is_shim.bin) and 12 inline
+Applies the compiled MN10300 code-cave payload (build/mn103/dual_is_shim.bin) and 13 inline
 hooks to a stock (or community-modded) Olympus E-M1 Mark I firmware v4.6 image (E1099999.BIN),
 then recalculates the section 0 additive checksum and verifies the entire output container.
 
@@ -11,10 +11,10 @@ Safety checks enforced before writing:
   - Confirms .bss stays strictly within [0xA0A7E800..0xA0A7E950)
   - Proves bit-exact section 0 encode/decode round-trip before modifying any byte
   - Confirms target code cave [0x0DEFF0..+size) is 100% untouched 0xFF
-  - Confirms exact expected original bytes and following instructions at all 12 hook sites
+  - Confirms exact expected original bytes and following instructions at all 13 hook sites
   - Confirms sections 1, 2, 3 are 100% byte-for-byte identical to the input image
   - Confirms sum32(hdr + payload + ftr) == 0x00000000 across all 4 sections
-  - Confirms 0 stray modified bytes outside {code cave, 12 hooks}
+  - Confirms 0 stray modified bytes outside {code cave, 13 hooks}
 """
 
 import argparse
@@ -50,11 +50,18 @@ HOOK_SITES = [
         bytes.fromhex("df a0 10"),               # ret [d2,a2], 16
     ),
     (
-        "Hook 2: oly_is_select_mode (enable Body IBIS + Lens OIS simultaneously)",
+        "Hook 2: oly_is_select_mode (switchless lens — enable Body IBIS + Lens OIS)",
         0x16DC7F,
         "_oly_stage3_is_select_hook",
         bytes.fromhex("fc a8 3e 2e 6b 60"),      # movbu (0x606b2e3e), d0
         bytes.fromhex("85 01 f8 96 04"),         # mov 1, d1; movbu d1, (4, sp)
+    ),
+    (
+        "Hook 2b: oly_is_select_mode (physical barrel-switch lens ON — UNTESTED ON HARDWARE)",
+        0x16DC97,
+        "_oly_stage3_is_select_sw_hook",
+        bytes.fromhex("85 01 f8 96 04"),         # mov 1, d1; movbu d1, (4, sp)
+        bytes.fromhex("87 8e f8 b8 04"),         # mov d1, d3; mov d3, d2; movbu (4, sp), d0
     ),
     (
         "Hook 3a: IBIS MCU cmd 0x12 still start gain",
