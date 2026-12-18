@@ -18,11 +18,22 @@ Safety checks enforced before writing:
 """
 
 import argparse
+import hashlib
 import os
 import shutil
 import struct
 import subprocess
 import sys
+
+# Known Olympus OM-D E-M1 (Mark I) firmware v4.6 SHA-256 checksums
+KNOWN_BASE_SHA256: dict[str, str] = {
+    "0fa4b14cb6361eddfbe6f9e94b4f5e3ded428a522fda79d2ce747bab34b21339": (
+        "Stock Olympus OM-D E-M1 (Mark I) Firmware v4.6"
+    ),
+    "e2cca220a9f493468c8b8c813c8e1a43e2242549a8616e134dc3e66d22193719": (
+        "Community-modded Olympus OM-D E-M1 (Mark I) v4.6 (Focus Stacking / AF-MF)"
+    ),
+}
 
 # Olympus E-M1 v4.6 firmware section_0 container transform
 PERM = [1, 3, 0, 2, 6, 4, 7, 5, 11, 10, 9, 8, 13, 14, 12, 15]
@@ -212,7 +223,29 @@ def verify_firmware_image(path: str) -> bytes:
     return sec0_dec
 
 
+def identify_base_firmware(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    digest = h.hexdigest()
+    label = KNOWN_BASE_SHA256.get(digest)
+    if label:
+        print(f"[PASS] Input SHA-256: {digest}")
+        print(f"[PASS] Identified base image: {label}")
+    else:
+        print(f"[WARN] Input SHA-256: {digest}")
+        print(
+            "[WARN] Unrecognized SHA-256 (neither stock E-M1 v4.6 nor known community-modded v4.6).\n"
+            "       Strict container, code-cave (0xFF), and hook-site byte checks will still be enforced."
+        )
+    return digest
+
+
 def patch_firmware(base_fw: str, shim_bin_path: str, shim_elf_path: str, out_fw: str) -> None:
+    identify_base_firmware(base_fw)
+    verify_firmware_image(base_fw)
+
     syms = load_elf_symbols(shim_elf_path)
     bss_start = syms.get("__bss_start", 0)
     bss_end   = syms.get("__bss_end", 0)
@@ -319,7 +352,17 @@ def main() -> int:
         description="Patch an Olympus OM-D E-M1 (Mark I, v4.6) firmware image with Dual I.S. 1 & 2 support."
     )
     parser.add_argument("base_fw", help="Path to input Olympus E-M1 v4.6 firmware file (E1099999.BIN)")
-    parser.add_argument("out_fw", help="Path to write patched output firmware file")
+    parser.add_argument(
+        "out_fw",
+        nargs="?",
+        default=None,
+        help="Path to write patched output firmware file (omit with --check-only)",
+    )
+    parser.add_argument(
+        "--check-only",
+        action="store_true",
+        help="Verify the input firmware SHA-256 and 4-section container checksums without patching",
+    )
     parser.add_argument(
         "--shim-bin",
         default=os.path.join(root, "build", "mn103", "dual_is_shim.bin"),
@@ -331,6 +374,12 @@ def main() -> int:
         help="Path to linked MN10300 ELF (for symbol address resolution)",
     )
     args = parser.parse_args()
+    if args.check_only:
+        identify_base_firmware(args.base_fw)
+        verify_firmware_image(args.base_fw)
+        return 0
+    if not args.out_fw:
+        parser.error("out_fw is required unless --check-only is specified")
     patch_firmware(args.base_fw, args.shim_bin, args.shim_elf, args.out_fw)
     return 0
 

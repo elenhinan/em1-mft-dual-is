@@ -98,12 +98,17 @@ In MFT Dual I.S. 2, the lens reports its maximum optical OIS angular throw via t
 
 No vendor firmware binaries are distributed in this repository. You must supply your own **Olympus OM-D E-M1 (Mark I) Version 4.6** firmware file (`E1099999.BIN`).
 
+> **New to Linux / WSL?** Follow the complete step-by-step **[Windows WSL 2 + Ubuntu Build & Patch Guide](docs/build-guide.md)** (covers installing Ubuntu WSL, cloning, building the cross-compiler, verifying your base firmware SHA-256 checksum, patching, and SD-card flashing).
+
+Quick summary (Ubuntu / Debian / WSL 2):
+
 1. **Build the freestanding `mn10300-elf` cross-compiler** (one-time setup, ~5 min):
    ```bash
    ./scripts/build_mn103_toolchain.sh
    ```
 2. **Run the host C++20 unit test suite** (80 async SSC, state-machine, and multi-lens dynamic weighting assertions):
    ```bash
+   mkdir -p build
    g++ -std=c++20 -O2 -Wall -Wextra -Werror -Iinclude src/dual_is_shim.cpp tests/test_shim_host.cpp -o build/test_shim_host
    ./build/test_shim_host
    ```
@@ -111,11 +116,12 @@ No vendor firmware binaries are distributed in this repository. You must supply 
    ```bash
    ./scripts/build_target_mn103.sh
    ```
-4. **Apply the patch to your E-M1 v4.6 firmware file and verify checksums:**
+4. **Verify your base E-M1 v4.6 firmware checksum (optional) & apply the patch:**
    ```bash
+   python3 ./scripts/patch_em1_dual_is.py --check-only /path/to/E1099999.BIN
    python3 ./scripts/patch_em1_dual_is.py /path/to/E1099999.BIN /path/to/output/E1099999.BIN
    ```
-   The patcher automatically verifies the input header, code-cave integrity (`0xFF`), all 12 hook-site original byte sequences, zero stray byte edits, and valid 32-bit checksums across all 4 firmware sections before completing.
+   The patcher automatically reports the input SHA-256 (identifying stock E-M1 v4.6 vs. community Focus Stacking / AF-MF modded v4.6), verifies the input header, code-cave integrity (`0xFF`), all 12 hook-site original byte sequences, zero stray byte edits, and valid 32-bit checksums across all 4 firmware sections before completing.
 5. **In-camera usage:** Flash via standard SD-card firmware update (`DCOLYMP/E1099999.BIN`), then use **Custom Menu C → `Lens I.S. Priority`**:
    - **`On`**: Dual I.S. 1 or 2 active on compatible switchless Panasonic OIS lenses.
    - **`Off`**: Stock 5-axis Body IBIS only (toggles live without power-cycling).
@@ -124,6 +130,7 @@ No vendor firmware binaries are distributed in this repository. You must supply 
 
 ## Documentation
 
+- **[docs/build-guide.md](docs/build-guide.md)** — Complete step-by-step guide for Windows WSL 2 (Ubuntu), toolchain setup, base firmware SHA-256 verification, patching, and SD-card flashing.
 - **[docs/lens-protocol.md](docs/lens-protocol.md)** — MFT Dual I.S. wire protocol, mount handshake, `0x81ea`/`0x81ec` optical tables, dynamic weighting formula & `31%`/`80%` thresholds, `SetActLv` (`0x6010`), and remaining gaps.
 - **[docs/camera-patch.md](docs/camera-patch.md)** — Olympus E-M1 (v4.6) firmware patch architecture, memory layout, all 12 hook sites, IBIS MCU parameter control, and lifecycle flowcharts.
 - **[docs/porting-notes.md](docs/porting-notes.md)** — Functional & structural porting reference for developers or AI systems adapting this shim to another camera body or firmware version.
